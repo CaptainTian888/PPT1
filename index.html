@@ -1,0 +1,2536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 时代的亚马逊运营重构 · Zack</title>
+  <style>
+    /* ==========================================================================
+       1. 瑞士编辑 × 建筑蓝图 浅色高对比度设计系统 (100% 离线，零外部依赖)
+       ========================================================================== */
+    :root {
+      --bg-canvas: #F8F9FA;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --border-line: #E2E8F0;
+      --border-strong: #CBD5E1;
+
+      --ink-primary: #0F172A;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+
+      /* 语义色系统 */
+      --orange: #EA580C;
+      --orange-bg: #FFF7ED;
+      --orange-border: #FDBA74;
+
+      --indigo: #4F46E5;
+      --indigo-bg: #EEF2FF;
+      --indigo-border: #A5B4FC;
+
+      --emerald: #059669;
+      --emerald-bg: #ECFDF5;
+      --emerald-border: #6EE7B7;
+
+      --teal: #0D9488;
+      --teal-bg: #F0FDFA;
+      --teal-border: #5EEAD4;
+
+      --violet: #7C3AED;
+      --violet-bg: #F5F3FF;
+      --violet-border: #C4B5FD;
+
+      --rose: #E11D48;
+      --rose-bg: #FFF1F2;
+      --rose-border: #FDA4AF;
+
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 10px 24px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.10);
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 建筑蓝图网格背景：严格 pointer-events: none; z-index: 0 */
+    .blueprint-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px),
+        linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
+      background-size: 28px 28px, 140px 140px, 140px 140px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       2. 固定顶部导航栏 & 底部控制栏 (z-index: 100)
+       ========================================================================== */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      padding: 0 28px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 100;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--ink-primary);
+      letter-spacing: 0.04em;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--orange);
+      box-shadow: 0 0 0 3px var(--orange-bg);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .page-indicator {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--orange);
+      background: var(--orange-bg);
+      border: 1px solid var(--orange-border);
+      padding: 4px 12px;
+      border-radius: 8px;
+      min-width: 74px;
+      text-align: center;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 58px;
+      padding: 0 28px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      z-index: 100;
+    }
+
+    .progress-segments {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      max-width: 560px;
+    }
+
+    .prog-seg {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      border: none;
+      background: var(--border-line);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      padding: 0;
+    }
+
+    .prog-seg:hover {
+      background: var(--orange-border);
+    }
+
+    .prog-seg.passed {
+      background: #FDBA74;
+    }
+
+    .prog-seg.active {
+      background: var(--orange);
+      transform: scaleY(1.25);
+    }
+
+    /* ==========================================================================
+       3. 主舞台与幻灯片容器
+       ========================================================================== */
+    .deck {
+      position: fixed;
+      top: 52px;
+      bottom: 58px;
+      left: 0;
+      right: 0;
+      z-index: 10;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      padding: 20px 36px 28px 36px;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .slide.active {
+      display: flex;
+      animation: slideFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes slideFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1340px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 通用组件 */
+    .slide-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border-line);
+      padding-bottom: 12px;
+    }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--orange);
+      margin-bottom: 4px;
+    }
+
+    .h2-title {
+      font-size: clamp(22px, 2.3vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+      line-height: 1.2;
+    }
+
+    .h2-sub {
+      font-size: clamp(13.5px, 1.1vw, 16px);
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 18px 20px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      border: none;
+      background: var(--orange);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.22);
+    }
+
+    .btn-primary:hover {
+      background: #C2410C;
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .btn-outline:hover {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: #FFFFFF;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .four-col {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    /* ==========================================================================
+       4. SLIDE 1: 封面破冰
+       ========================================================================== */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .hero-h1 {
+      font-size: clamp(32px, 3.6vw, 52px);
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      margin: 14px 0 10px 0;
+    }
+
+    .hero-h1 span {
+      color: var(--orange);
+    }
+
+    .chapter-quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .quick-item {
+      text-align: left;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-line);
+      background: var(--bg-subtle);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: var(--font-sans);
+    }
+
+    .quick-item:hover {
+      border-color: var(--orange);
+      background: var(--orange-bg);
+    }
+
+    /* ==========================================================================
+       5. SLIDE 2: 时代拐点 · AI 降噪提纯
+       ========================================================================== */
+    .noise-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-strong);
+      min-height: 200px;
+      align-content: center;
+    }
+
+    .noise-chip {
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-line);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .noise-chip.alert {
+      background: var(--rose-bg);
+      border-color: var(--rose-border);
+      color: var(--rose);
+    }
+
+    .signal-box {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 200px;
+    }
+
+    .signal-box.visible {
+      display: flex;
+      animation: slideFadeIn 0.28s ease;
+    }
+
+    .signal-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+    }
+
+    .signal-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--emerald);
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       6. SLIDE 3: 底层世界观 + 利润乘数模拟器
+       ========================================================================== */
+    .tier-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-line);
+      margin-bottom: 10px;
+    }
+
+    .tier-rank {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.22s ease;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--orange);
+      height: 8px;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       7. SLIDE 4 (NEW): AI 四维能力结构 + 双重边界 + R-T-C-F 解剖
+       ========================================================================== */
+    .ai-struct-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .perimeter-shield {
+      position: relative;
+      border: 2px dashed var(--rose-border);
+      border-radius: 16px;
+      padding: 16px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #FFFDFC 100%);
+      transition: all 0.3s ease;
+    }
+
+    .perimeter-shield.shield-active {
+      border-color: var(--rose);
+      box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.12);
+      background: #FFFBFB;
+    }
+
+    .boundary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .boundary-btn {
+      padding: 5px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--rose-border);
+      background: var(--rose-bg);
+      color: var(--rose);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .boundary-btn:hover, .boundary-btn.active {
+      background: var(--rose);
+      color: #FFFFFF;
+    }
+
+    .struct-nodes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      position: relative;
+    }
+
+    .struct-node {
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border-line);
+      background: var(--bg-surface);
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+    }
+
+    .struct-node:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .struct-node.lit {
+      transform: scale(1.02);
+      box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.22), var(--shadow-md);
+      border-color: var(--orange) !important;
+      background: #FFFDFB;
+    }
+
+    .flow-svg-banner {
+      width: 100%;
+      height: 34px;
+      margin: 8px 0;
+    }
+
+    .energy-line {
+      stroke-dasharray: 6 6;
+      animation: flowDash 1.2s linear infinite;
+    }
+
+    @keyframes flowDash {
+      to { stroke-dashoffset: -24; }
+    }
+
+    .struct-status-bar {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      font-size: 13px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+      min-height: 58px;
+    }
+
+    /* R-T-C-F 面板 */
+    .rtcf-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .rtcf-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-line);
+      background: var(--bg-surface);
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .rtcf-btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    .rtcf-btn.active {
+      border-color: var(--indigo);
+      background: var(--indigo-bg);
+    }
+
+    .rtcf-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #FFFFFF;
+    }
+
+    .prompt-preview-box {
+      background: #0F172A;
+      color: #CBD5E1;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.75;
+      font-family: var(--font-sans);
+    }
+
+    .hl-seg {
+      padding: 2px 4px;
+      border-radius: 4px;
+      transition: all 0.25s ease;
+    }
+
+    .hl-seg.lit-r { background: rgba(234, 88, 12, 0.35); color: #FFEDD5; font-weight: 700; }
+    .hl-seg.lit-t { background: rgba(79, 70, 229, 0.45); color: #E0E7FF; font-weight: 700; }
+    .hl-seg.lit-c { background: rgba(13, 148, 136, 0.40); color: #CCFBF1; font-weight: 700; }
+    .hl-seg.lit-f { background: rgba(124, 58, 237, 0.45); color: #EDE9FE; font-weight: 700; }
+
+    /* ==========================================================================
+       8. SLIDE 5: 1+4 多 Agent 协同架构 (双视图)
+       ========================================================================== */
+    .seg-control {
+      display: inline-flex;
+      padding: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      gap: 4px;
+    }
+
+    .seg-btn {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .view-pane { display: none; }
+    .view-pane.active { display: block; animation: slideFadeIn 0.25s ease; }
+
+    .agent-card {
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .forbid-pill {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--rose-bg);
+      color: var(--rose);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       9. SLIDE 6: MCP 诊断 Tab
+       ========================================================================== */
+    .diag-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .diag-tab-btn {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-line);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .diag-tab-btn.active {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: #FFFFFF;
+    }
+
+    .diag-panel { display: none; }
+    .diag-panel.active { display: block; animation: slideFadeIn 0.22s ease; }
+
+    /* ==========================================================================
+       10. SLIDE 7: 视觉双轨 + CSS 3D 线框模型
+       ========================================================================== */
+    .iron-rule {
+      padding: 10px 18px;
+      border-radius: 10px;
+      background: var(--ink-primary);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .stage-3d {
+      width: 100%;
+      height: 185px;
+      perspective: 620px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, #EEF2FF 0%, #F8FAFC 75%);
+      border: 1px solid var(--indigo-border);
+      border-radius: 12px;
+      margin: 10px 0;
+      overflow: hidden;
+    }
+
+    .cube-3d {
+      width: 94px;
+      height: 94px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cube-3d.spinning {
+      animation: spinCube3d 9s linear infinite;
+    }
+
+    @keyframes spinCube3d {
+      from { transform: rotateX(-20deg) rotateY(0deg); }
+      to { transform: rotateX(-20deg) rotateY(360deg); }
+    }
+
+    .cube-face {
+      position: absolute;
+      width: 94px;
+      height: 94px;
+      border: 2px solid var(--violet);
+      background: rgba(124, 58, 237, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--violet);
+    }
+
+    .cf-front  { transform: translateZ(47px); }
+    .cf-back   { transform: rotateY(180deg) translateZ(47px); }
+    .cf-right  { transform: rotateY(90deg) translateZ(47px); }
+    .cf-left   { transform: rotateY(-90deg) translateZ(47px); }
+    .cf-top    { transform: rotateX(90deg) translateZ(47px); }
+    .cf-bottom { transform: rotateX(-90deg) translateZ(47px); }
+
+    .angle-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--violet-border);
+      background: var(--violet-bg);
+      color: var(--violet);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    .angle-btn.active {
+      background: var(--violet);
+      color: #FFFFFF;
+    }
+
+    /* ==========================================================================
+       11. SLIDE 8-12: 终端、双齿轮、话术框、名片、弹窗
+       ========================================================================== */
+    .terminal {
+      background: #0F172A;
+      color: #E2E8F0;
+      border-radius: 14px;
+      padding: 16px 18px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.7;
+      min-height: 185px;
+    }
+
+    .gear-small {
+      transform-origin: 135px 145px;
+      animation: rotCW 8s linear infinite;
+      cursor: pointer;
+    }
+
+    .gear-large {
+      transform-origin: 292px 168px;
+      animation: rotCCW 15s linear infinite;
+      cursor: pointer;
+    }
+
+    @keyframes rotCW { to { transform: rotate(360deg); } }
+    @keyframes rotCCW { to { transform: rotate(-360deg); } }
+
+    .prompt-box {
+      background: #0F172A;
+      color: #F8FAFC;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    /* SLIDE 10 (NEW): 广告效益与归因哲学 */
+    .vanity-vs-profit {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+    }
+
+    .strike-tag {
+      text-decoration: line-through;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #E2E8F0;
+    }
+
+    .profit-formula {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      color: #065F46;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    .sabc-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .sabc-btn {
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-line);
+      background: var(--bg-surface);
+      cursor: pointer;
+      text-align: center;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .sabc-btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    .sabc-btn.active {
+      border-color: var(--orange);
+      background: var(--orange-bg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .channel-bar-wrap {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-line);
+      background: var(--bg-surface);
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .channel-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      margin: 8px 0 6px 0;
+    }
+
+    .channel-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .roi-meter {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: #0F172A;
+      color: #FFFFFF;
+    }
+
+    .speaker-dark-card {
+      background: #0F172A;
+      color: #FFFFFF;
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .qr-placeholder {
+      width: 122px;
+      height: 122px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      color: #0F172A;
+      border: 2px dashed var(--orange);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .overview-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(6px);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .overview-modal.open { display: flex; }
+
+    .overview-box {
+      background: var(--bg-canvas);
+      border-radius: 18px;
+      padding: 22px;
+      width: 100%;
+      max-width: 1080px;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .thumb-btn {
+      text-align: left;
+      background: #FFFFFF;
+      border: 1.5px solid var(--border-line);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.2s ease;
+    }
+
+    .thumb-btn:hover, .thumb-btn.current {
+      border-color: var(--orange);
+      background: var(--orange-bg);
+    }
+
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      background: var(--emerald);
+      color: #FFFFFF;
+      padding: 9px 20px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 300;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 980px) {
+      .slide { padding: 14px 16px 24px 16px; justify-content: flex-start; }
+      .hero-grid, .two-col, .three-col, .four-col, .ai-struct-grid, .overview-grid { grid-template-columns: 1fr; }
+      .progress-segments { display: none; }
+      .prompt-box { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 建筑蓝图网格背景 -->
+  <div class="blueprint-grid"></div>
+
+  <!-- 轻提示 Toast -->
+  <div class="toast" id="toast">操作成功</div>
+
+  <!-- 固定顶部导航栏 -->
+  <header class="top-bar">
+    <div class="brand-badge">
+      <span class="brand-dot"></span>
+      <span>ZACK · AI 赋能亚马逊运营实战</span>
+    </div>
+    <div class="top-right">
+      <div class="page-indicator" id="pageIndicator">01 / 12</div>
+      <button class="btn-outline" id="overviewBtn">⊞ 网格总览 (G)</button>
+      <button class="btn-outline" id="fsBtn">⛶ 全屏 (F)</button>
+    </div>
+  </header>
+
+  <!-- 12 幕主舞台 -->
+  <main class="deck" id="deck">
+
+    <!-- ==================== SLIDE 1: 封面破冰 ==================== -->
+    <section class="slide active" data-title="01 · 封面破冰">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; padding:28px;">
+            <div>
+              <span class="pill" style="background:var(--orange-bg); color:var(--orange); border:1px solid var(--orange-border);">
+                SWISS BLUEPRINT // AMAZON AI OPERATIONS
+              </span>
+              <h1 class="hero-h1">AI 时代的<br/><span>亚马逊运营重构</span></h1>
+              <p style="font-size:19px; font-weight:700; color:var(--ink-secondary);">
+                从「人肉搬砖」到「多 Agent 架构师」
+              </p>
+              <p style="font-size:14px; color:var(--ink-muted); margin-top:6px;">
+                实战策略 · 底层结构 · 多模型协同 · 全链路落地
+              </p>
+
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin:20px 0;">
+                <span class="pill" style="background:var(--bg-subtle); color:var(--ink-primary);">✦ 由繁到简的认知拐点</span>
+                <span class="pill" style="background:var(--bg-subtle); color:var(--ink-primary);">✦ 1+4 多 Agent 协同引擎</span>
+                <span class="pill" style="background:var(--bg-subtle); color:var(--ink-primary);">✦ 2D/3D 资产与广告双齿轮</span>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; border-top:1px solid var(--border-line); padding-top:16px;">
+              <div>
+                <div style="font-weight:800; font-size:16.5px;">主讲人：Zack</div>
+                <div style="font-size:13px; color:var(--ink-muted);">面向人群：老板 · 管理层 · 一线亚马逊运营</div>
+              </div>
+              <button class="btn-primary" id="startBtn">开始演示 →</button>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <strong style="font-size:14.5px;">📑 12 幕快捷索引（点击直达）</strong>
+              <span class="mono" style="font-size:12px; color:var(--indigo);">12 SLIDES</span>
+            </div>
+            <div class="chapter-quick-grid" id="quickIndex"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: 时代拐点 ==================== -->
+    <section class="slide" data-title="02 · 时代拐点：由简入繁到由繁到简">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">02 · PARADIGM SHIFT</div>
+            <h2 class="h2-title">时代拐点：从「由简入繁」到「由繁到简」</h2>
+            <p class="h2-sub">运营不必再死盯复杂报表，把数据分析交给 AI，让 AI 辅助提炼出真正需要关注的核心信号。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+            <div>
+              <span class="pill" style="background:var(--indigo-bg); color:var(--indigo); margin-bottom:6px;">行业复杂度演进曲线</span>
+              <h3 style="font-size:17.5px;">告别「报表过载」，回归商业判断与策略</h3>
+            </div>
+            <svg viewBox="0 0 480 215" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+              <line x1="34" y1="184" x2="462" y2="184" stroke="#CBD5E1" stroke-width="1.5"/>
+              <line x1="34" y1="16" x2="34" y2="184" stroke="#CBD5E1" stroke-width="1.5"/>
+              <text x="12" y="28" font-size="11" font-weight="700" fill="#64748B">复杂度</text>
+              <path d="M 48 164 C 125 158, 192 84, 265 38" fill="none" stroke="#E11D48" stroke-width="3.5" stroke-linecap="round"/>
+              <path d="M 265 38 C 330 38, 366 138, 446 154" fill="none" stroke="#059669" stroke-width="3.5" stroke-linecap="round"/>
+              <line x1="265" y1="28" x2="265" y2="184" stroke="#EA580C" stroke-width="1.5" stroke-dasharray="5 5"/>
+              <circle cx="265" cy="38" r="7" fill="#EA580C" stroke="#FFFFFF" stroke-width="2.5"/>
+              <rect x="206" y="6" width="118" height="22" rx="6" fill="#FFF7ED" stroke="#FDBA74"/>
+              <text x="265" y="21" text-anchor="middle" font-size="11.5" font-weight="800" fill="#EA580C">AI 时代拐点</text>
+              <text x="58" y="204" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">早期铺货</text>
+              <text x="150" y="98" text-anchor="middle" font-size="12.5" font-weight="800" fill="#E11D48">由简入繁</text>
+              <text x="150" y="114" text-anchor="middle" font-size="11" fill="#64748B">工具与报表过载</text>
+              <text x="382" y="88" text-anchor="middle" font-size="12.5" font-weight="800" fill="#059669">由繁到简</text>
+              <text x="382" y="104" text-anchor="middle" font-size="11" fill="#64748B">AI 承接清洗与分析</text>
+              <text x="424" y="204" text-anchor="middle" font-size="11.5" font-weight="700" fill="#059669">聚焦核心决策</text>
+            </svg>
+            <div style="font-size:13.5px; color:var(--ink-secondary); background:var(--bg-subtle); padding:11px 14px; border-radius:10px;">
+              <strong>本质转变：</strong>过去 70% 精力消耗在拉表、核数、找异常；现在把复杂分析交给 AI，人只负责<strong>提出好问题</strong>与<strong>拍板决策</strong>。
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <h3 style="font-size:17.5px;">AI 降噪提纯演示器</h3>
+                <p style="font-size:13px; color:var(--ink-muted);" id="noiseSub">原始状态：8+ 份杂乱报表与数据噪音</p>
+              </div>
+              <span class="pill" id="noiseBadge" style="background:var(--rose-bg); color:var(--rose);">数据过载</span>
+            </div>
+
+            <div class="noise-box" id="noiseBox">
+              <span class="noise-chip alert">搜索词报告 12,000 行</span>
+              <span class="noise-chip alert">退货日志 CSV</span>
+              <span class="noise-chip alert">VOC 差评 800 条</span>
+              <span class="noise-chip">广告 ACOS 明细表</span>
+              <span class="noise-chip">竞品价格监控</span>
+              <span class="noise-chip">FBA 库存周转表</span>
+              <span class="noise-chip">QA 买家问答记录</span>
+              <span class="noise-chip">关键词自然位追踪</span>
+            </div>
+
+            <div class="signal-box" id="signalBox">
+              <div class="signal-row">
+                <div class="signal-badge">01</div>
+                <div>
+                  <strong style="font-size:14px;">转化率断点定位</strong>
+                  <p style="font-size:13px; color:var(--ink-secondary);">CTR 正常但 CVR 低于均值 2.4%，主因是附图缺少尺寸参照物。</p>
+                </div>
+              </div>
+              <div class="signal-row">
+                <div class="signal-badge">02</div>
+                <div>
+                  <strong style="font-size:14px;">高潜核心词根</strong>
+                  <p style="font-size:13px; color:var(--ink-secondary);">锁定 12 个高花费 0 转化词待否词，3 个长尾场景词建议提价占位。</p>
+                </div>
+              </div>
+              <div class="signal-row">
+                <div class="signal-badge">03</div>
+                <div>
+                  <strong style="font-size:14px;">差评核心痛点</strong>
+                  <p style="font-size:13px; color:var(--ink-secondary);">38% 退货指向「安装步骤不清」，建议第 3 张附图改为拆解图。</p>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-primary" id="toggleNoiseBtn" style="width:100%;">✨ 开启 AI 降噪提纯</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: 底层战略世界观 ==================== -->
+    <section class="slide" data-title="03 · 底层战略世界观">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">03 · CORE PHILOSOPHY</div>
+            <h2 class="h2-title">底层战略世界观：电商的本质与优先级</h2>
+            <p class="h2-sub">亚马逊本质是人与人打交道；电商本质卖的是【素材、页面、信任背书】。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <div class="tier-item">
+              <div class="tier-rank" style="background:var(--orange-bg); color:var(--orange);">01</div>
+              <div>
+                <h3 style="font-size:16.5px;">基石：产品</h3>
+                <p style="font-size:13.5px; color:var(--ink-secondary);">解决真实需求，决定口碑、退货率与复购的天花板。</p>
+              </div>
+            </div>
+            <div class="tier-item" style="border-color:var(--indigo-border);">
+              <div class="tier-rank" style="background:var(--indigo-bg); color:var(--indigo);">02</div>
+              <div>
+                <h3 style="font-size:16.5px;">核心转化场：Listing 页面</h3>
+                <p style="font-size:13.5px; color:var(--ink-secondary);">素材 + 页面 + 信任背书。没有好的 Listing 页面就接不住流量。</p>
+              </div>
+            </div>
+            <div class="tier-item">
+              <div class="tier-rank" style="background:var(--violet-bg); color:var(--violet);">03</div>
+              <div>
+                <h3 style="font-size:16.5px;">辅助放大器：广告流量</h3>
+                <p style="font-size:13.5px; color:var(--ink-secondary);">本质是「占位」与进入精准「搜索流量池」，负责领进门而非逼单。</p>
+              </div>
+            </div>
+            <div style="padding:13px 16px; border-radius:12px; background:var(--orange-bg); border:1px solid var(--orange-border); font-size:13.5px; color:#9A3412; font-weight:700;">
+              💡 “用 AI 不是为了制造冷冰冰的机器内容，而是更深地洞察人性、更高效地构建信任背书。”
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+            <div>
+              <span class="pill" style="background:var(--orange-bg); color:var(--orange); margin-bottom:6px;">互动模拟器 · 老板算账视角</span>
+              <h3 style="font-size:18px;">转化率利润乘数模拟器</h3>
+              <p style="font-size:13px; color:var(--ink-muted);">基准：日广告费 $200 · CPC $1.00 · 客单价 $30 · 基准 CVR 10%</p>
+            </div>
+
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px;">
+                <span style="font-weight:700; font-size:14px;">拖动调整 Listing 转化率 (CVR)</span>
+                <span class="mono" style="font-size:28px; font-weight:900; color:var(--orange);" id="cvrDisplay">15%</span>
+              </div>
+              <input type="range" id="cvrSlider" min="8" max="25" step="1" value="15" />
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700;">
+                  <span>同等广告费下的预估日订单</span>
+                  <span class="mono" style="color:var(--indigo);" id="simOrders">30 单 (+50%)</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" id="barOrders" style="width:60%; background:var(--indigo);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700;">
+                  <span>单均获客成本 (CPA)</span>
+                  <span class="mono" style="color:var(--orange);" id="simCpa">$6.67 (基准 $10.00)</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" id="barCpa" style="width:55%; background:var(--orange);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700;">
+                  <span>毛利放大倍数（利润乘数效应）</span>
+                  <span class="mono" style="color:var(--emerald);" id="simProfit">1.50x</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" id="barProfit" style="width:60%; background:var(--emerald);"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4 (NEW): AI 底层认知：四维结构与双重边界 ==================== -->
+    <section class="slide" data-title="04 · AI 底层认知：四维结构与 R-T-C-F">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">04 · AI ARCHITECTURE &amp; PROMPT ANATOMY</div>
+            <h2 class="h2-title">AI 底层认知：四维能力结构与双重边界</h2>
+            <p class="h2-sub">先理解 Prompt / Skills / MCP / WorkFlow 的分工与安全边界，才能让 AI 发挥最大威力。</p>
+          </div>
+          <button class="btn-primary" id="playFlowBtn">▶ 演示任务流转动画</button>
+        </div>
+
+        <div class="ai-struct-grid">
+          <!-- 左侧 (60%)：动画结构图 + 双重安全护城河 -->
+          <div class="card" style="padding:16px;">
+            <div class="perimeter-shield" id="perimeterShield">
+              <div class="boundary-bar">
+                <span class="mono" style="font-size:12px; font-weight:800; color:var(--rose);">🛡️ 双重安全护城河（点击查看边界说明）</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="boundary-btn" data-struct="scope">范围边界 Scope</button>
+                  <button class="boundary-btn" data-struct="permission">权限边界 Permission</button>
+                </div>
+              </div>
+
+              <div class="struct-nodes-grid">
+                <div class="struct-node" id="node-prompt" data-struct="prompt" style="border-top:4px solid var(--orange);">
+                  <div class="mono" style="font-size:11.5px; font-weight:800; color:var(--orange);">01 · PROMPT（指令层）</div>
+                  <h4 style="font-size:15.5px; margin:3px 0;">交互指挥棒</h4>
+                  <p style="font-size:12.5px; color:var(--ink-secondary);">意图对齐与单点交互入口，决定 AI 理解任务的精准度。</p>
+                </div>
+
+                <div class="struct-node" id="node-skills" data-struct="skills" style="border-top:4px solid var(--indigo);">
+                  <div class="mono" style="font-size:11.5px; font-weight:800; color:var(--indigo);">02 · SKILLS（技能层）</div>
+                  <h4 style="font-size:15.5px; margin:3px 0;">专属能力包</h4>
+                  <p style="font-size:12.5px; color:var(--ink-secondary);">沉淀可复用的运营 SOP 与方法论（洗词/CDQ/归因），即插即用。</p>
+                </div>
+              </div>
+
+              <!-- 流动能量连线 SVG -->
+              <svg class="flow-svg-banner" viewBox="0 0 560 34" xmlns="http://www.w3.org/2000/svg">
+                <path d="M 120 4 L 120 17 L 440 17 L 440 30" fill="none" stroke="#EA580C" stroke-width="2.5" class="energy-line"/>
+                <path d="M 440 4 L 440 17 L 120 17 L 120 30" fill="none" stroke="#4F46E5" stroke-width="2" class="energy-line"/>
+                <rect x="212" y="6" width="136" height="22" rx="11" fill="#0F172A"/>
+                <text x="280" y="21" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">数据与指令闭环流转</text>
+              </svg>
+
+              <div class="struct-nodes-grid">
+                <div class="struct-node" id="node-mcp" data-struct="mcp" style="border-top:4px solid var(--teal);">
+                  <div class="mono" style="font-size:11.5px; font-weight:800; color:var(--teal);">03 · MCP（连接层）</div>
+                  <h4 style="font-size:15.5px; margin:3px 0;">数据神经</h4>
+                  <p style="font-size:12.5px; color:var(--ink-secondary);">标准协议直连领星/卖家精灵/H10/本地文件，让 AI 长出眼睛和手。</p>
+                </div>
+
+                <div class="struct-node" id="node-workflow" data-struct="workflow" style="border-top:4px solid var(--emerald);">
+                  <div class="mono" style="font-size:11.5px; font-weight:800; color:var(--emerald);">04 · WORKFLOW（编排层）</div>
+                  <h4 style="font-size:15.5px; margin:3px 0;">自动化流水线</h4>
+                  <p style="font-size:12.5px; color:var(--ink-secondary);">串联 Prompt + Skills + MCP 成端到端闭环，实现运营“由繁到简”。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="struct-status-bar" id="structStatus">
+              <strong>💡 交互提示：</strong>点击上方任意模块或「双重安全边界」查看亚马逊实战角色；或点击右上角<strong>「▶ 演示任务流转动画」</strong>观看端到端执行脉冲。
+            </div>
+          </div>
+
+          <!-- 右侧 (40%)：Prompt 黄金结构 (R-T-C-F) 互动解剖 -->
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <h3 style="font-size:16.5px;">Prompt 黄金结构 (R-T-C-F)</h3>
+                <span class="mono" style="font-size:11.5px; color:var(--indigo); font-weight:800;">点击高亮对照</span>
+              </div>
+              <p style="font-size:12.5px; color:var(--ink-muted); margin-bottom:10px;">日常最高频的交互方式是 Prompt，结构清晰才能释放效果。</p>
+
+              <div class="rtcf-list">
+                <button class="rtcf-btn active" data-rtcf="r">
+                  <div class="rtcf-badge" style="background:var(--orange);">R</div>
+                  <div>
+                    <div style="font-weight:800; font-size:13.5px;">Role（角色）</div>
+                    <div style="font-size:12px; color:var(--ink-secondary);">锚定专业视角与思维框架</div>
+                  </div>
+                </button>
+                <button class="rtcf-btn" data-rtcf="t">
+                  <div class="rtcf-badge" style="background:var(--indigo);">T</div>
+                  <div>
+                    <div style="font-weight:800; font-size:13.5px;">Task（任务/目标）</div>
+                    <div style="font-size:12px; color:var(--ink-secondary);">定义清晰单一的交付动作</div>
+                  </div>
+                </button>
+                <button class="rtcf-btn" data-rtcf="c">
+                  <div class="rtcf-badge" style="background:var(--teal);">C</div>
+                  <div>
+                    <div style="font-weight:800; font-size:13.5px;">Context（背景信息）</div>
+                    <div style="font-size:12px; color:var(--ink-secondary);">注入客观数据、场景与约束</div>
+                  </div>
+                </button>
+                <button class="rtcf-btn" data-rtcf="f">
+                  <div class="rtcf-badge" style="background:var(--violet);">F</div>
+                  <div>
+                    <div style="font-weight:800; font-size:13.5px;">Format（输出格式）</div>
+                    <div style="font-size:12px; color:var(--ink-secondary);">锁定结构化输出形态（表格/JSON/字数）</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div class="prompt-preview-box">
+              <div class="mono" style="font-size:11px; color:#94A3B8; margin-bottom:6px;">AMAZON LISTING PROMPT 实时高亮示例</div>
+              <span class="hl-seg lit-r" id="hl-r">你是一位深耕欧美类目的资深亚马逊 CDQ 文案专家。</span><span class="hl-seg" id="hl-t">请为这款折叠露营灯撰写高转化英文五点描述（Bullet Points）。</span><span class="hl-seg" id="hl-c">结合附件中的 300 条竞品 VOC 痛点与 Top-15 核心大词，严禁夸大防水参数。</span><span class="hl-seg" id="hl-f">按“卖点标题+场景说明”输出 5 条，每条不超过 220 字符，并以 Markdown 表格附带埋词对照。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: 1+4 多 Agent 协同架构 ==================== -->
+    <section class="slide" data-title="05 · 1+4 多 Agent 协同架构">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">05 · MULTI-AGENT ENGINE</div>
+            <h2 class="h2-title">核心引擎：1+4 多 Agent 协同架构</h2>
+            <p class="h2-sub">新增 DeepSeek 补齐低成本洗数与算账短板，严格执行「审查不能自己审自己」。</p>
+          </div>
+          <div class="seg-control">
+            <button class="seg-btn active" data-arch-view="boss">👔 老板 / 业务团队视角</button>
+            <button class="seg-btn" data-arch-view="geek">⚙️ 极客 / 工程架构视角</button>
+          </div>
+        </div>
+
+        <div class="view-pane active" id="arch-boss">
+          <div class="card" style="background:var(--orange-bg); border-color:var(--orange-border); margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <span class="pill" style="background:#FFFFFF; color:var(--orange); margin-bottom:4px;">总控大脑 · CLAUDE</span>
+              <h3 style="font-size:18px;">运营总监 / 架构师</h3>
+            </div>
+            <p style="font-size:14px; color:#9A3412; max-width:650px;">唯一入口与总控：负责任务分诊派活、高风险商业推理、母语级英文终稿把关与最终独立验收。</p>
+          </div>
+
+          <div class="four-col">
+            <div class="agent-card" style="border-top:4px solid var(--emerald);">
+              <div class="mono" style="font-size:12px; font-weight:800; color:var(--emerald);">GPT / CODEX</div>
+              <h4 style="font-size:16px; margin:4px 0 6px 0;">全栈开发 / 自动化专员</h4>
+              <p style="font-size:13px; color:var(--ink-secondary);">写代码、改文件、跑命令，将重复运营动作封装成内部工具。</p>
+            </div>
+            <div class="agent-card" style="border-top:4px solid var(--indigo);">
+              <div class="mono" style="font-size:12px; font-weight:800; color:var(--indigo);">GEMINI</div>
+              <h4 style="font-size:16px; margin:4px 0 6px 0;">市场情报官 + 视觉设计</h4>
+              <p style="font-size:13px; color:var(--ink-secondary);">联网深度调研、吞下百万字竞品报告、多模态生图与独立复核。</p>
+            </div>
+            <div class="agent-card" style="border-top:4px solid var(--orange);">
+              <div class="mono" style="font-size:12px; font-weight:800; color:var(--orange);">DEEPSEEK · NEW</div>
+              <h4 style="font-size:16px; margin:4px 0 6px 0;">数据分析师 + 财务算账</h4>
+              <p style="font-size:13px; color:var(--ink-secondary);">极低成本批量洗词洗 VOC、中文深度推理算账、API 降级兜底。</p>
+            </div>
+            <div class="agent-card" style="border-top:4px solid var(--violet);">
+              <div class="mono" style="font-size:12px; font-weight:800; color:var(--violet);">JEV · 判断原语</div>
+              <h4 style="font-size:16px; margin:4px 0 6px 0;">毫秒级自动化质检员</h4>
+              <p style="font-size:13px; color:var(--ink-secondary);">毫秒级打分、分类与是非核查，批量质检成本近乎为零。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-pane" id="arch-geek">
+          <div class="card" style="background:var(--orange-bg); border-color:var(--orange-border); margin-bottom:12px; padding:14px 16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <strong style="color:var(--orange); font-size:14.5px;">Claude 唯一入口与总控（分诊 ➔ 路由 ➔ 下发自包含 Brief ➔ 按风险验收）</strong>
+              <span class="forbid-pill" style="margin-top:0;">铁律：审查不能自己审自己</span>
+            </div>
+            <div class="four-col">
+              <div style="background:#FFF; padding:8px 10px; border-radius:8px; font-size:12.5px;"><strong>① 分诊</strong>：任务类型 + 风险等级</div>
+              <div style="background:#FFF; padding:8px 10px; border-radius:8px; font-size:12.5px;"><strong>② 选角色</strong>：模型路由与权限边界</div>
+              <div style="background:#FFF; padding:8px 10px; border-radius:8px; font-size:12.5px;"><strong>③ 写 Brief</strong>：目标 / 范围 / 验收标准</div>
+              <div style="background:#FFF; padding:8px 10px; border-radius:8px; font-size:12.5px;"><strong>④ 分级验收</strong>：高风险须人工确认</div>
+            </div>
+          </div>
+
+          <div class="four-col" style="margin-bottom:12px;">
+            <div class="agent-card" style="border-top:3px solid var(--emerald);">
+              <strong style="color:var(--emerald); font-size:13.5px;">GPT · codex exec</strong>
+              <p style="font-size:12.5px; color:var(--ink-secondary); margin-top:4px;">写/改代码、跑命令、显式工作区读写权限。</p>
+              <span class="forbid-pill">不做：规划、自审产出</span>
+            </div>
+            <div class="agent-card" style="border-top:3px solid var(--indigo);">
+              <strong style="color:var(--indigo); font-size:13.5px;">Gemini · 调研/多模态</strong>
+              <p style="font-size:12.5px; color:var(--ink-secondary); margin-top:4px;">联网搜索、生图落盘、超长文本与第三方复核。</p>
+              <span class="forbid-pill">无文件权限：只返文本/图</span>
+            </div>
+            <div class="agent-card" style="border-top:3px solid var(--orange);">
+              <strong style="color:var(--orange); font-size:13.5px;">DeepSeek · 批量/兜底</strong>
+              <p style="font-size:12.5px; color:var(--ink-secondary); margin-top:4px;">海量 VOC/词根清洗、中文算账、限流降级兜底。</p>
+              <span class="forbid-pill">无本地权限：纯 API 返回</span>
+            </div>
+            <div class="agent-card" style="border-top:3px solid var(--violet);">
+              <strong style="color:var(--violet); font-size:13.5px;">Jev · 判断原语</strong>
+              <p style="font-size:12.5px; color:var(--ink-secondary); margin-top:4px;">Choice / Noul 布尔核查 / Score 打分。</p>
+              <span class="forbid-pill">判断 ≠ 授权：写操作须确认</span>
+            </div>
+          </div>
+
+          <div class="four-col">
+            <div style="background:var(--bg-subtle); border:1px dashed var(--border-strong); padding:8px 12px; border-radius:8px; font-size:12px;"><strong>全局指令同步</strong>：改一处全改，diff 校验一致</div>
+            <div style="background:var(--bg-subtle); border:1px dashed var(--border-strong); padding:8px 12px; border-radius:8px; font-size:12px;"><strong>验收与风险分级</strong>：低快核 / 中审diff / 高人确认</div>
+            <div style="background:var(--bg-subtle); border:1px dashed var(--border-strong); padding:8px 12px; border-radius:8px; font-size:12px;"><strong>预检与降级</strong>：代理健康检查 + DeepSeek 兜底</div>
+            <div style="background:var(--bg-subtle); border:1px dashed var(--border-strong); padding:8px 12px; border-radius:8px; font-size:12px;"><strong>沙箱与边界</strong>：写操作必须人工一键确认</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: Listing 全局诊断 ==================== -->
+    <section class="slide" data-title="06 · Listing 全局诊断 (MCP)">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">06 · DATA INTELLIGENCE</div>
+            <h2 class="h2-title">Listing 全局诊断：MCP 数据总线与去情绪化分析</h2>
+            <p class="h2-sub">AI 无主观情绪、基于客观事实与人形成端侧互补，精准定位 Listing 优化方向。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card" style="display:flex; align-items:center; justify-content:center;">
+            <svg viewBox="0 0 460 290" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+              <rect x="12" y="12" width="124" height="36" rx="8" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="1.5"/>
+              <text x="74" y="35" text-anchor="middle" font-size="13" font-weight="700" fill="#4338CA">领星 MCP</text>
+
+              <rect x="12" y="66" width="124" height="36" rx="8" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
+              <text x="74" y="89" text-anchor="middle" font-size="13" font-weight="700" fill="#047857">卖家精灵 MCP</text>
+
+              <rect x="12" y="120" width="124" height="36" rx="8" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
+              <text x="74" y="143" text-anchor="middle" font-size="13" font-weight="700" fill="#C2410C">西柚找词</text>
+
+              <rect x="12" y="174" width="124" height="36" rx="8" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+              <text x="74" y="197" text-anchor="middle" font-size="13" font-weight="700" fill="#6D28D9">Helium 10</text>
+
+              <rect x="12" y="228" width="124" height="36" rx="8" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.5"/>
+              <text x="74" y="251" text-anchor="middle" font-size="13" font-weight="700" fill="#0F766E">Sorftime</text>
+
+              <path d="M136 30 C188 30, 188 138, 228 138" fill="none" stroke="#4F46E5" stroke-width="2" class="energy-line"/>
+              <path d="M136 84 C184 84, 188 138, 228 138" fill="none" stroke="#059669" stroke-width="2" class="energy-line"/>
+              <path d="M136 138 L228 138" fill="none" stroke="#EA580C" stroke-width="2" class="energy-line"/>
+              <path d="M136 192 C184 192, 188 138, 228 138" fill="none" stroke="#7C3AED" stroke-width="2" class="energy-line"/>
+              <path d="M136 246 C188 246, 188 138, 228 138" fill="none" stroke="#0D9488" stroke-width="2" class="energy-line"/>
+
+              <rect x="228" y="104" width="84" height="68" rx="12" fill="#0F172A"/>
+              <text x="270" y="134" text-anchor="middle" font-size="14" font-weight="800" fill="#FFFFFF">MCP</text>
+              <text x="270" y="153" text-anchor="middle" font-size="11" fill="#94A3B8">数据总线</text>
+
+              <path d="M312 138 L344 138" fill="none" stroke="#EA580C" stroke-width="2.5" class="energy-line"/>
+
+              <rect x="344" y="82" width="104" height="112" rx="14" fill="#FFF7ED" stroke="#EA580C" stroke-width="2"/>
+              <text x="396" y="122" text-anchor="middle" font-size="14" font-weight="800" fill="#EA580C">Agent</text>
+              <text x="396" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">纯客观</text>
+              <text x="396" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">去情绪化</text>
+            </svg>
+          </div>
+
+          <div class="card">
+            <div class="diag-tabs">
+              <button class="diag-tab-btn active" data-diag="d1">1. VOC 与退货/QA 深挖</button>
+              <button class="diag-tab-btn" data-diag="d2">2. 流量词根与坑位结构</button>
+              <button class="diag-tab-btn" data-diag="d3">3. 竞品视觉与定价带对标</button>
+              <button class="diag-tab-btn" data-diag="d4">4. 漏斗断点 CTR vs CVR</button>
+            </div>
+
+            <div class="diag-panel active" id="diag-d1">
+              <h3 style="font-size:16.5px; margin-bottom:8px;">买家真实痛点与最后一公里顾虑</h3>
+              <p style="font-size:14px; color:var(--ink-secondary); line-height:1.65;">
+                批量清洗好评、差评、领星退货报告与前台 QA 问答：退货原因往往比差评更真实，QA 暴露的是买家下单前的最后顾虑，直接转化为附图卖点与信任背书。
+              </p>
+            </div>
+            <div class="diag-panel" id="diag-d2">
+              <h3 style="font-size:16.5px; margin-bottom:8px;">自然 vs 广告占比，判断是词偏还是页差</h3>
+              <p style="font-size:14px; color:var(--ink-secondary); line-height:1.65;">
+                交叉比对西柚找词、H10 与卖家精灵数据，快速界定转化率低到底是因为「Listing 页面承接差」，还是因为「广告流量词引偏了」。
+              </p>
+            </div>
+            <div class="diag-panel" id="diag-d3">
+              <h3 style="font-size:16.5px; margin-bottom:8px;">找到视觉与卖点差异化突破口</h3>
+              <p style="font-size:14px; color:var(--ink-secondary); line-height:1.65;">
+                拉取类目 Top 竞品主图构图、颜色风格、价格带与星级分布，帮 Agent 在规划素材时精准找到视觉区隔点。
+              </p>
+            </div>
+            <div class="diag-panel" id="diag-d4">
+              <h3 style="font-size:16.5px; margin-bottom:8px;">精准定位转化漏斗断点</h3>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
+                <div style="padding:11px; border-radius:10px; background:var(--orange-bg); border:1px solid var(--orange-border); font-size:13px;">
+                  <strong style="color:var(--orange);">CTR 低（点击差）</strong><br/>优先优化主图、价格/Coupon、标题前 80 字符。
+                </div>
+                <div style="padding:11px; border-radius:10px; background:var(--violet-bg); border:1px solid var(--violet-border); font-size:13px;">
+                  <strong style="color:var(--violet);">CVR 低（转化差）</strong><br/>优先优化附图卖点顺序、A+ 页面与信任背书。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: 视觉双轨工厂 ==================== -->
+    <section class="slide" data-title="07 · 视觉双轨工厂与 3D 控图">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">07 · VISUAL DUAL-TRACK FACTORY</div>
+            <h2 class="h2-title">视觉双轨工厂：2D 数字底片库 + 3D 数字孪生控图</h2>
+          </div>
+        </div>
+
+        <div class="iron-rule">🔒 核心铁律：外观 100% 物理锁定，场景 100% 创意重绘，严禁 AI 自行臆造产品外观</div>
+
+        <div class="two-col">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card" style="border-left:4px solid var(--teal);">
+              <span class="pill" style="background:var(--teal-bg); color:var(--teal); margin-bottom:5px;">Track A · 常规外观品</span>
+              <h3 style="font-size:17px; margin-bottom:5px;">2D 多角度数字底片库</h3>
+              <p style="font-size:13.5px; color:var(--ink-secondary); line-height:1.6;">
+                现有素材扒取 + 手机/单反补拍 ➔ 统一处理为<strong>白底图文件夹</strong> ➔ 结合物理规格参数与视觉参照物生成 Prompt，严格锁定外观批量生图。
+              </p>
+            </div>
+            <div class="card" style="border-left:4px solid var(--violet);">
+              <span class="pill" style="background:var(--violet-bg); color:var(--violet); margin-bottom:5px;">Track B · 复杂结构 / 多形态品</span>
+              <h3 style="font-size:17px; margin-bottom:5px;">3D 数字孪生资产库</h3>
+              <p style="font-size:13.5px; color:var(--ink-secondary); line-height:1.6;">
+                静态多角度实拍 ➔ <strong>腾讯混元 3D</strong> 等工具建模 ➔ 3D 文件直入 Agent 工作目录 ➔ 严格按 3D 视角控图，一次建模全周期复用。
+              </p>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:15.5px;">🧊 3D 资产视角调度演示</strong>
+              <span class="pill" style="background:var(--emerald-bg); color:var(--emerald);">外观一致性锁定: 100%</span>
+            </div>
+
+            <div class="stage-3d">
+              <div class="cube-3d spinning" id="cube3d">
+                <div class="cube-face cf-front">正视图 0°</div>
+                <div class="cube-face cf-back">背视图</div>
+                <div class="cube-face cf-right">展开侧视</div>
+                <div class="cube-face cf-left">左侧面</div>
+                <div class="cube-face cf-top">俯视图 90°</div>
+                <div class="cube-face cf-bottom">底面</div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="angle-btn active" data-angle="auto">⟳ 自动旋转</button>
+              <button class="angle-btn" data-angle="front">正视图 0°</button>
+              <button class="angle-btn" data-angle="iso">45° 展开侧视</button>
+              <button class="angle-btn" data-angle="top">俯视图 90°</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: 文本 CDQ 闭环 ==================== -->
+    <section class="slide" data-title="08 · 文本 CDQ 闭环与三重质检">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">08 · CDQ TEXT PIPELINE</div>
+            <h2 class="h2-title">文本 CDQ 闭环：算法优先与三重质检流水线</h2>
+            <p class="h2-sub">既要让买家读懂，更要优先让亚马逊推荐算法（CDQ / COSMO / Rufus）读懂产品标签。</p>
+          </div>
+        </div>
+
+        <div class="four-col">
+          <div class="card" style="border-top:3px solid var(--orange); padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:800; color:var(--orange);">01 · DEEPSEEK</div>
+            <h4 style="font-size:15px; margin:4px 0;">词根与卖点结构化</h4>
+            <p style="font-size:12.5px; color:var(--ink-secondary);">清洗关键词排名，对齐卖点、场景与受众群体。</p>
+          </div>
+          <div class="card" style="border-top:3px solid var(--indigo); padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:800; color:var(--indigo);">02 · CLAUDE</div>
+            <h4 style="font-size:15px; margin:4px 0;">CDQ 高转化文案</h4>
+            <p style="font-size:12.5px; color:var(--ink-secondary);">自然埋入核心大词，兼顾算法评分与真人可读性。</p>
+          </div>
+          <div class="card" style="border-top:3px solid var(--violet); padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:800; color:var(--violet);">03 · GEMINI / JEV</div>
+            <h4 style="font-size:15px; margin:4px 0;">跨模型独立复核</h4>
+            <p style="font-size:12.5px; color:var(--ink-secondary);">不自己审自己，独立审查合规词与产品参数。</p>
+          </div>
+          <div class="card" style="border-top:3px solid var(--emerald); padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:800; color:var(--emerald);">04 · 人工终审</div>
+            <h4 style="font-size:15px; margin:4px 0;">最终拍板上架</h4>
+            <p style="font-size:12.5px; color:var(--ink-secondary);">把控商业直觉与品牌调性，确认无误后发布。</p>
+          </div>
+        </div>
+
+        <div class="terminal">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #334155; padding-bottom:10px; margin-bottom:10px;">
+            <span style="color:#94A3B8; font-size:12.5px;">$ audit-agent --check listing_cdq_v3.md --spec product_spec.json</span>
+            <button class="btn-primary" id="runAuditBtn" style="padding:6px 14px; font-size:13px;">▶ 模拟运行跨模型复核</button>
+          </div>
+          <div id="auditLog" style="min-height:110px;">
+            <div style="color:#94A3B8;">点击右上角按钮，现场模拟运行跨模型合规与参数复核终端...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: 广告放大飞轮 ==================== -->
+    <section class="slide" data-title="09 · 广告双齿轮飞轮">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">09 · ADS DUAL-GEAR FLYWHEEL</div>
+            <h2 class="h2-title">广告放大飞轮：一 ASIN 一模型与双齿轮机制</h2>
+            <p class="h2-sub">放弃一刀切静态规则，以 ASIN 为维度构建独立算法模型，每日巡查咬合 14 天归因迭代。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card" style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
+            <svg viewBox="0 0 430 260" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+              <g class="gear-small" id="gearSmallSvg">
+                <circle cx="135" cy="145" r="54" fill="#FFF7ED" stroke="#EA580C" stroke-width="10" stroke-dasharray="16 10"/>
+                <circle cx="135" cy="145" r="38" fill="#FFFFFF" stroke="#EA580C" stroke-width="2.5"/>
+                <circle cx="135" cy="145" r="11" fill="#EA580C"/>
+              </g>
+              <text x="135" y="230" text-anchor="middle" font-size="13.5" font-weight="800" fill="#EA580C">小齿轮 · 每日自动巡查</text>
+
+              <g class="gear-large" id="gearLargeSvg">
+                <circle cx="292" cy="164" r="80" fill="#EEF2FF" stroke="#4F46E5" stroke-width="14" stroke-dasharray="20 12"/>
+                <circle cx="292" cy="164" r="60" fill="#FFFFFF" stroke="#4F46E5" stroke-width="2.5"/>
+                <circle cx="292" cy="164" r="15" fill="#4F46E5"/>
+              </g>
+              <text x="292" y="46" text-anchor="middle" font-size="13.5" font-weight="800" fill="#4F46E5">大齿轮 · 14 天窗口迭代</text>
+            </svg>
+            <p style="font-size:12.5px; color:var(--ink-muted);">点击上方齿轮或右侧按钮切换查看工作流</p>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px; justify-content:space-between;">
+            <div class="card">
+              <div class="seg-control" style="margin-bottom:12px;">
+                <button class="seg-btn active" data-gear="small">⚡ 小齿轮 · 每日巡查</button>
+                <button class="seg-btn" data-gear="large">🔄 大齿轮 · 14 天迭代</button>
+              </div>
+              <div id="gearDetail" style="font-size:14px; color:var(--ink-secondary); line-height:1.7;">
+                <strong style="color:var(--orange);">每日自动化巡查（快循环）：</strong><br/>
+                MCP 自动拉数 ➔ DeepSeek 算账洗数 ➔ Jev 毫秒级异常预警止血（高花费 0 转化 / 预算异常消耗），持续更新数据底座。
+              </div>
+            </div>
+
+            <div class="card" style="background:var(--rose-bg); border-color:var(--rose-border);">
+              <strong style="color:var(--rose); font-size:14.5px;">🛡️ 风控红线：判断 ≠ 授权</strong>
+              <p style="font-size:13.5px; color:#881337; margin-top:5px; line-height:1.6;">
+                拉数、诊断与预警全自动执行；凡涉及<strong>大幅调预算或关停主力活动</strong>等资金写操作，必须由人一键确认后执行，彻底打消老板风控顾虑。
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10 (NEW): 广告效益与归因哲学 ==================== -->
+    <section class="slide" data-title="10 · 广告效益与归因哲学">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">10 · PROFIT-FIRST ATTRIBUTION</div>
+            <h2 class="h2-title">广告效益与归因哲学：穿透虚荣指标，锁定正向通道</h2>
+            <p class="h2-sub">告别只盯 GMV / ACOS / TACOS 的表层视角，以毛利/净利广告比为核心，结合 SABC 矩阵做归因通道优化。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <!-- 左侧：指标升维 + SABC 产品优先级矩阵 -->
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+            <div>
+              <div class="vanity-vs-profit">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span style="font-size:12px; font-weight:700; color:var(--ink-muted);">虚荣视角：</span>
+                  <span class="strike-tag">GMV</span>
+                  <span class="strike-tag">ACOS</span>
+                  <span class="strike-tag">TACOS</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="profit-formula">毛利润 ÷ 广告花费</span>
+                  <span class="profit-formula">净利润 ÷ 广告花费</span>
+                </div>
+              </div>
+
+              <div style="margin-top:12px;">
+                <strong style="font-size:15px;">S / A / B / C 产品优先级分类优化矩阵</strong>
+                <div class="sabc-tabs">
+                  <button class="sabc-btn active" data-sabc="S">
+                    <div class="mono" style="font-size:18px; font-weight:900; color:var(--orange);">S 级</div>
+                    <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:2px;">核心爆款</div>
+                  </button>
+                  <button class="sabc-btn" data-sabc="A">
+                    <div class="mono" style="font-size:18px; font-weight:900; color:var(--indigo);">A 级</div>
+                    <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:2px;">潜力增长</div>
+                  </button>
+                  <button class="sabc-btn" data-sabc="B">
+                    <div class="mono" style="font-size:18px; font-weight:900; color:var(--emerald);">B 级</div>
+                    <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:2px;">稳态利润</div>
+                  </button>
+                  <button class="sabc-btn" data-sabc="C">
+                    <div class="mono" style="font-size:18px; font-weight:900; color:var(--ink-muted);">C 级</div>
+                    <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:2px;">清仓淘汰</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="sabcDetail" style="padding:14px 16px; border-radius:12px; background:var(--orange-bg); border:1px solid var(--orange-border); font-size:13.5px; line-height:1.65; color:var(--ink-primary);">
+              <div style="font-weight:800; color:var(--orange); margin-bottom:4px;">S 级 · 核心爆款（利润与份额双引擎）</div>
+              <div><strong>核心考核：</strong>毛利润 ÷ 广告花费 ≥ 2.5（允许适度让利抢占头部自然位）</div>
+              <div><strong>预算策略：</strong>预算不设死上限，核心大词与精准坑位全力卡位</div>
+              <div><strong>AI 托管等级：</strong>独立算法模型每日深度巡查 + 人工高频复核</div>
+            </div>
+          </div>
+
+          <!-- 右侧：凡是结果必有通道 + 归因通道动态演示器 -->
+          <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+            <div style="padding:10px 14px; border-radius:10px; background:var(--indigo-bg); border:1px solid var(--indigo-border); text-align:center; font-weight:800; font-size:14.5px; color:var(--indigo);">
+              🎯 以目标为导向 · 凡是结果，必有通道
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="channel-bar-wrap" style="border-left:4px solid var(--emerald);">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="color:var(--emerald); font-size:14px;">▲ 正向通道（持续放大）</strong>
+                  <span class="mono" id="posPct" style="font-weight:800; color:var(--emerald); font-size:14px;">预算占比 42%</span>
+                </div>
+                <div class="channel-track">
+                  <div class="channel-fill" id="posBar" style="width:42%; background:var(--emerald);"></div>
+                </div>
+                <div style="font-size:12px; color:var(--ink-secondary);">高毛利核心词 · 高转化精准坑位 · 强关联 ASIN 定位</div>
+              </div>
+
+              <div class="channel-bar-wrap" style="border-left:4px solid var(--rose);">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="color:var(--rose); font-size:14px;">▼ 反向通道（坚决缩减）</strong>
+                  <span class="mono" id="negPct" style="font-weight:800; color:var(--rose); font-size:14px;">预算占比 58%</span>
+                </div>
+                <div class="channel-track">
+                  <div class="channel-fill" id="negBar" style="width:58%; background:var(--rose);"></div>
+                </div>
+                <div style="font-size:12px; color:var(--ink-secondary);">高花费零转化词 · 低客单出血流量 · 无效泛大词</div>
+              </div>
+            </div>
+
+            <div class="roi-meter">
+              <div>
+                <div style="font-size:12px; color:#94A3B8;">当前广告真实效益比（净利润 ÷ 广告花费）</div>
+                <div style="font-size:13px; color:#CBD5E1; margin-top:2px;" id="roiStatusText">优化前：大量预算被反向通道吞噬，增收不增利</div>
+              </div>
+              <div class="mono" id="roiValue" style="font-size:30px; font-weight:900; color:#FBBF24;">0.85</div>
+            </div>
+
+            <button class="btn-primary" id="optimizeChannelBtn" style="width:100%;">▶ 执行归因优化：放大正向 / 缩减反向</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 11: 高阶心法 ==================== -->
+    <section class="slide" data-title="11 · 高阶心法：先探讨边界，再动手">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">11 · META-HABIT FOR EVOLUTION</div>
+            <h2 class="h2-title">高阶心法：先「探讨边界」，再「动手执行」</h2>
+            <p class="h2-sub">动工前先与 Agent 做边界拓展和头脑风暴，是保持 AI 使用能力持续进化的底层心法。</p>
+          </div>
+        </div>
+
+        <div class="two-col" style="gap:14px;">
+          <div class="card" style="background:var(--bg-subtle); border-style:dashed;">
+            <span class="pill" style="background:#FFFFFF; color:var(--ink-muted); margin-bottom:6px;">普通用法</span>
+            <h3 style="font-size:16px;">直接发号施令</h3>
+            <p style="font-size:13.5px; color:var(--ink-secondary); margin-top:4px;">想到哪说到哪 ➔ 陷入自身认知盲区 ➔ 反复返工、效果平庸。</p>
+          </div>
+          <div class="card" style="background:var(--emerald-bg); border-color:var(--emerald-border);">
+            <span class="pill" style="background:#FFFFFF; color:var(--emerald); margin-bottom:6px;">高阶共创法</span>
+            <h3 style="font-size:16px; color:#065F46;">前置边界探讨与头脑风暴</h3>
+            <p style="font-size:13.5px; color:#065F46; margin-top:4px;">先对齐能力边界与更优路径 ➔ 碰撞出工程化方案 ➔ 持续进化。</p>
+          </div>
+        </div>
+
+        <div class="three-col">
+          <div class="card" style="border-top:4px solid var(--orange); padding:15px;">
+            <h4 style="font-size:15.5px; margin-bottom:4px;">01 · 探明 AI 边界</h4>
+            <p style="font-size:13px; color:var(--ink-secondary);">知道哪些环节可彻底脚本化、自动化实现。</p>
+          </div>
+          <div class="card" style="border-top:4px solid var(--indigo); padding:15px;">
+            <h4 style="font-size:15.5px; margin-bottom:4px;">02 · 守住人类边界</h4>
+            <p style="font-size:13px; color:var(--ink-secondary);">明确哪些必须由人把关（实拍、直觉、资金确认）。</p>
+          </div>
+          <div class="card" style="border-top:4px solid var(--emerald); padding:15px;">
+            <h4 style="font-size:15.5px; margin-bottom:4px;">03 · 跃迁至更优解</h4>
+            <p style="font-size:13px; color:var(--ink-secondary);">碰撞出意料之外的高效替代方案。</p>
+          </div>
+        </div>
+
+        <div class="prompt-box">
+          <div>
+            <div class="mono" style="font-size:11.5px; color:#FDBA74; margin-bottom:5px;">前置共创启动话术（可直接抄作业）</div>
+            <div id="promptText" style="font-size:13.5px; line-height:1.6;">“我现在准备用 AI 解决 [某亚马逊运营任务]。先别急着动手，请你作为架构师帮我做一次边界拓展和头脑风暴：1. 哪些环节适合你全自动实现？2. 哪些必须由我来把控？3. 除了我目前的想法，有没有更底层、更高效的工程化替代方案？”</div>
+          </div>
+          <button class="btn-primary" id="copyPromptBtn" style="flex-shrink:0;">📋 一键复制话术</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 12: 终章与行动建议 ==================== -->
+    <section class="slide" data-title="12 · 终章与行动建议">
+      <div class="container">
+        <div class="slide-head">
+          <div>
+            <div class="kicker">12 · EPILOGUE &amp; ACTION PLAN</div>
+            <h2 class="h2-title">终章：让 AI 成为团队的长期复利</h2>
+            <p class="h2-sub">模型会不断迭代，但「客观数据 + 数字资产 + 工程风控」的底层架构永不过时。</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="card" style="border-left:5px solid var(--orange);">
+              <h3 style="font-size:17.5px; color:var(--orange); margin-bottom:8px;">👔 致老板与管理层</h3>
+              <p style="font-size:14px; color:var(--ink-secondary); line-height:1.7;">
+                把个人 AI 能力沉淀为团队的 <strong>Skills、2D/3D 数字底片库与风控边界</strong>，建立多模型成本分层（DeepSeek 洗数、Claude 终审），算清长期数字资产账。
+              </p>
+            </div>
+            <div class="card" style="border-left:5px solid var(--indigo);">
+              <h3 style="font-size:17.5px; color:var(--indigo); margin-bottom:8px;">🚀 致一线亚马逊运营</h3>
+              <p style="font-size:14px; color:var(--ink-secondary); line-height:1.7;">
+                拥抱<strong>“由繁到简”</strong>，从数据泥潭中抽身，养成“先探讨边界、再动手执行”的习惯，升级为懂商业、会编排的 <strong>AI 运营架构师</strong>。
+              </p>
+            </div>
+          </div>
+
+          <div class="speaker-dark-card">
+            <div>
+              <div class="mono" style="color:var(--orange); font-size:13px; font-weight:800; margin-bottom:6px;">THANK YOU · Q&amp;A</div>
+              <div style="font-size:36px; font-weight:900; letter-spacing:-0.02em;">Zack</div>
+              <div style="font-size:14.5px; color:#CBD5E1; margin-top:4px;">亚马逊运营架构师 / AI 工作流实践者</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+                <span class="pill" style="background:#1E293B; color:#F8FAFC;">多 Agent 协同</span>
+                <span class="pill" style="background:#1E293B; color:#F8FAFC;">MCP 数据流</span>
+                <span class="pill" style="background:#1E293B; color:#F8FAFC;">Listing 增长</span>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-top:18px;">
+              <div>
+                <p style="font-size:13px; color:#94A3B8; margin-bottom:14px;">欢迎现场提问交流<br/>共同探索 AI 赋能跨境电商落地</p>
+                <button class="btn-primary" id="restartBtn">↺ 返回封面</button>
+              </div>
+              <div class="qr-placeholder">
+                <span>扫码交流</span>
+                <span style="font-size:11px; color:var(--ink-muted); font-weight:600; margin-top:4px;">获取实战资料</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 固定底部翻页与进度条控制栏 -->
+  <footer class="bottom-bar">
+    <button class="btn-outline" id="prevBtn">← 上一页</button>
+    <div class="progress-segments" id="progressSegments"></div>
+    <button class="btn-outline" id="nextBtn">下一页 →</button>
+  </footer>
+
+  <!-- 全局 12 页网格总览弹窗 -->
+  <div class="overview-modal" id="overviewModal">
+    <div class="overview-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:18px; font-weight:800;">演讲全局总览（共 12 幕 · 点击直达）</h3>
+        <button class="btn-outline" id="closeOverviewBtn">✕ 关闭 (G)</button>
+      </div>
+      <div class="overview-grid" id="overviewGrid"></div>
+    </div>
+  </div>
+
+  <!-- 统一、模块化、零语法错误的单个 Script -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let currentIndex = 0;
+
+      const pageIndicator = document.getElementById('pageIndicator');
+      const progressSegments = document.getElementById('progressSegments');
+      const quickIndex = document.getElementById('quickIndex');
+      const overviewModal = document.getElementById('overviewModal');
+      const overviewGrid = document.getElementById('overviewGrid');
+      const toastEl = document.getElementById('toast');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.classList.remove('show');
+        }, 2200);
+      }
+
+      // 动态生成进度条分段、封面索引、总览卡片
+      const segButtons = [];
+      const thumbButtons = [];
+
+      slides.forEach(function (slide, idx) {
+        const title = slide.getAttribute('data-title') || ('Slide ' + (idx + 1));
+        const numText = String(idx + 1).padStart(2, '0');
+
+        const seg = document.createElement('button');
+        seg.className = 'prog-seg' + (idx === 0 ? ' active' : '');
+        seg.title = title;
+        seg.addEventListener('click', function () { goToSlide(idx); });
+        progressSegments.appendChild(seg);
+        segButtons.push(seg);
+
+        const qItem = document.createElement('button');
+        qItem.className = 'quick-item';
+        qItem.innerHTML = '<div class="mono" style="font-size:11px; font-weight:800; color:var(--orange);">SLIDE ' + numText + '</div><div style="font-size:12.5px; font-weight:700; color:var(--ink-primary); margin-top:2px;">' + title.replace(/^\d+\s*·\s*/, '') + '</div>';
+        qItem.addEventListener('click', function () { goToSlide(idx); });
+        quickIndex.appendChild(qItem);
+
+        const thumb = document.createElement('button');
+        thumb.className = 'thumb-btn' + (idx === 0 ? ' current' : '');
+        thumb.innerHTML = '<div class="mono" style="font-size:11px; color:var(--orange); font-weight:800; margin-bottom:4px;">SLIDE ' + numText + '</div><div style="font-size:12.5px; font-weight:700; color:var(--ink-primary);">' + title + '</div>';
+        thumb.addEventListener('click', function () {
+          goToSlide(idx);
+          overviewModal.classList.remove('open');
+        });
+        overviewGrid.appendChild(thumb);
+        thumbButtons.push(thumb);
+      });
+
+      function goToSlide(idx) {
+        if (idx < 0) idx = 0;
+        if (idx >= total) idx = total - 1;
+        if (idx === currentIndex && slides[currentIndex].classList.contains('active')) return;
+
+        slides[currentIndex].classList.remove('active');
+        thumbButtons[currentIndex].classList.remove('current');
+
+        currentIndex = idx;
+        slides[currentIndex].classList.add('active');
+        slides[currentIndex].scrollTop = 0;
+        thumbButtons[currentIndex].classList.add('current');
+
+        pageIndicator.textContent = String(currentIndex + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+
+        segButtons.forEach(function (btn, i) {
+          btn.classList.remove('active', 'passed');
+          if (i === currentIndex) btn.classList.add('active');
+          else if (i < currentIndex) btn.classList.add('passed');
+        });
+      }
+
+      // 基础翻页按钮
+      document.getElementById('prevBtn').addEventListener('click', function () { goToSlide(currentIndex - 1); });
+      document.getElementById('nextBtn').addEventListener('click', function () { goToSlide(currentIndex + 1); });
+      document.getElementById('startBtn').addEventListener('click', function () { goToSlide(1); });
+      document.getElementById('restartBtn').addEventListener('click', function () { goToSlide(0); });
+
+      // 总览弹窗
+      function toggleOverview() {
+        overviewModal.classList.toggle('open');
+      }
+      document.getElementById('overviewBtn').addEventListener('click', toggleOverview);
+      document.getElementById('closeOverviewBtn').addEventListener('click', function () {
+        overviewModal.classList.remove('open');
+      });
+      overviewModal.addEventListener('click', function (e) {
+        if (e.target === overviewModal) overviewModal.classList.remove('open');
+      });
+
+      // 全屏（iframe 安全兜底）
+      function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) {
+            if (document.documentElement.requestFullscreen) {
+              document.documentElement.requestFullscreen().catch(function () {
+                showToast('当前预览窗口受限，下载到本地浏览器可全屏');
+              });
+            }
+          } else if (document.exitFullscreen) {
+            document.exitFullscreen();
+          }
+        } catch (err) {
+          showToast('当前环境不支持全屏，下载后双击即可全屏演示');
+        }
+      }
+      document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
+
+      // 全局键盘快捷键 (1-9, 0=第10幕, -=第11幕, ==第12幕, G, F, Esc)
+      document.addEventListener('keydown', function (e) {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          goToSlide(currentIndex + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goToSlide(currentIndex - 1);
+        } else if (e.key === 'g' || e.key === 'G') {
+          e.preventDefault();
+          toggleOverview();
+        } else if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          toggleFullscreen();
+        } else if (e.key === 'Escape') {
+          overviewModal.classList.remove('open');
+        } else if (e.key >= '1' && e.key <= '9') {
+          goToSlide(parseInt(e.key, 10) - 1);
+        } else if (e.key === '0') {
+          goToSlide(9);
+        } else if (e.key === '-') {
+          goToSlide(10);
+        } else if (e.key === '=') {
+          goToSlide(11);
+        }
+      });
+
+      // ==================== SLIDE 2: AI 降噪提纯演示器 ====================
+      let isPurified = false;
+      const toggleNoiseBtn = document.getElementById('toggleNoiseBtn');
+      const noiseBox = document.getElementById('noiseBox');
+      const signalBox = document.getElementById('signalBox');
+      const noiseBadge = document.getElementById('noiseBadge');
+      const noiseSub = document.getElementById('noiseSub');
+
+      toggleNoiseBtn.addEventListener('click', function () {
+        isPurified = !isPurified;
+        if (isPurified) {
+          noiseBox.style.display = 'none';
+          signalBox.classList.add('visible');
+          noiseBadge.style.background = 'var(--emerald-bg)';
+          noiseBadge.style.color = 'var(--emerald)';
+          noiseBadge.textContent = '已提纯 · 聚焦决策';
+          noiseSub.textContent = 'AI 提纯后：直接呈现 3 条高价值核心决策卡片';
+          toggleNoiseBtn.textContent = '↺ 还原为原始杂乱报表（对比演示）';
+          toggleNoiseBtn.style.background = '#0F172A';
+        } else {
+          noiseBox.style.display = 'flex';
+          signalBox.classList.remove('visible');
+          noiseBadge.style.background = 'var(--rose-bg)';
+          noiseBadge.style.color = 'var(--rose)';
+          noiseBadge.textContent = '数据过载';
+          noiseSub.textContent = '原始状态：8+ 份杂乱报表与数据噪音';
+          toggleNoiseBtn.textContent = '✨ 开启 AI 降噪提纯';
+          toggleNoiseBtn.style.background = 'var(--orange)';
+        }
+      });
+
+      // ==================== SLIDE 3: 转化率利润乘数模拟器 ====================
+      const cvrSlider = document.getElementById('cvrSlider');
+      const cvrDisplay = document.getElementById('cvrDisplay');
+      const simOrders = document.getElementById('simOrders');
+      const simCpa = document.getElementById('simCpa');
+      const simProfit = document.getElementById('simProfit');
+      const barOrders = document.getElementById('barOrders');
+      const barCpa = document.getElementById('barCpa');
+      const barProfit = document.getElementById('barProfit');
+
+      function updateSimulator() {
+        const cvr = parseInt(cvrSlider.value, 10);
+        const orders = Math.round(200 * (cvr / 100));
+        const orderDiffPct = Math.round(((orders - 20) / 20) * 100);
+        const cpa = (200 / orders).toFixed(2);
+        const multiplier = (cvr / 10).toFixed(2);
+
+        cvrDisplay.textContent = cvr + '%';
+        simOrders.textContent = orders + ' 单 (' + (orderDiffPct >= 0 ? '+' : '') + orderDiffPct + '%)';
+        simCpa.textContent = '$' + cpa + ' (基准 $10.00)';
+        simProfit.textContent = multiplier + 'x';
+
+        barOrders.style.width = Math.min(100, (orders / 50) * 100) + '%';
+        barCpa.style.width = Math.min(100, (parseFloat(cpa) / 13) * 100) + '%';
+        barProfit.style.width = Math.min(100, (cvr / 25) * 100) + '%';
+      }
+      cvrSlider.addEventListener('input', updateSimulator);
+      updateSimulator();
+
+      // ==================== SLIDE 4 (NEW): 四维结构动画 & R-T-C-F 解剖 ====================
+      const structStatus = document.getElementById('structStatus');
+      const perimeterShield = document.getElementById('perimeterShield');
+      const structNodes = document.querySelectorAll('.struct-node');
+      const boundaryBtns = document.querySelectorAll('.boundary-btn');
+
+      const structInfo = {
+        prompt: '<strong>01 · Prompt（指令层）：</strong>意图对齐与单点交互入口。在亚马逊运营中，用清晰的 R-T-C-F 结构定义任务，决定 AI 输出质量的底线。',
+        skills: '<strong>02 · Skills（技能层）：</strong>沉淀可复用的运营 SOP（如洗词规则、CDQ 文案规范、差评归因模板），让新老运营都能一键调用专家级能力。',
+        mcp: '<strong>03 · MCP（连接层）：</strong>打破数据孤岛的标准协议，直连领星、卖家精灵、H10 与本地 3D/白底图目录，让 AI 真正拥有眼睛和手。',
+        workflow: '<strong>04 · WorkFlow（编排层）：</strong>将 Prompt + Skills + MCP 串联成端到端自动化流水线，实现从“人肉搬砖”到“由繁到简”的质变。',
+        scope: '<strong>🛡️ 范围边界 (Scope)：</strong>明确规定每个 Agent「做什么」与「绝不做什么」（如生图严禁自造外观、审查绝不自己审自己），防止越界幻觉。',
+        permission: '<strong>🛡️ 权限边界 (Permission)：</strong>严格区分「只读分析」与「高风险写入」，拉数诊断全自动，但调预算/关广告/上架发布必须由人一键确认（判断 ≠ 授权）。'
+      };
+
+      function clearStructHighlight() {
+        structNodes.forEach(function (n) { n.classList.remove('lit'); });
+        boundaryBtns.forEach(function (b) { b.classList.remove('active'); });
+        perimeterShield.classList.remove('shield-active');
+      }
+
+      document.querySelectorAll('[data-struct]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          const key = el.getAttribute('data-struct');
+          clearStructHighlight();
+          if (key === 'scope' || key === 'permission') {
+            el.classList.add('active');
+            perimeterShield.classList.add('shield-active');
+          } else {
+            el.classList.add('lit');
+          }
+          structStatus.innerHTML = structInfo[key] || '';
+        });
+      });
+
+      // 演示任务流转动画
+      let flowTimers = [];
+      document.getElementById('playFlowBtn').addEventListener('click', function () {
+        flowTimers.forEach(clearTimeout);
+        flowTimers = [];
+        clearStructHighlight();
+
+        const sequence = [
+          { t: 0,    id: 'node-prompt',   key: 'prompt',     msg: '▶ [步骤 1/5] Prompt 接收运营意图，完成 R-T-C-F 任务对齐...' },
+          { t: 900,  id: 'node-skills',   key: 'skills',     msg: '▶ [步骤 2/5] Skills 自动挂载「亚马逊 Listing 诊断 & CDQ 规范」能力包...' },
+          { t: 1800, id: 'node-mcp',      key: 'mcp',        msg: '▶ [步骤 3/5] MCP 并行拉取领星、卖家精灵、H10 实时客观数据...' },
+          { t: 2700, id: 'node-workflow', key: 'workflow',   msg: '▶ [步骤 4/5] WorkFlow 编排多模型完成分析、生图与跨模型复核...' },
+          { t: 3600, id: 'shield',        key: 'permission', msg: '✅ [步骤 5/5] 通过双重安全边界核验（判断 ≠ 授权），等待人工一键确认交付！' }
+        ];
+
+        sequence.forEach(function (step) {
+          const timer = setTimeout(function () {
+            clearStructHighlight();
+            if (step.id === 'shield') {
+              perimeterShield.classList.add('shield-active');
+              boundaryBtns.forEach(function (b) { b.classList.add('active'); });
+            } else {
+              document.getElementById(step.id).classList.add('lit');
+            }
+            structStatus.innerHTML = '<strong>' + step.msg + '</strong>';
+          }, step.t);
+          flowTimers.push(timer);
+        });
+      });
+
+      // R-T-C-F 互动高亮
+      const rtcfBtns = document.querySelectorAll('[data-rtcf]');
+      rtcfBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const code = btn.getAttribute('data-rtcf');
+          rtcfBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+
+          ['r', 't', 'c', 'f'].forEach(function (k) {
+            const seg = document.getElementById('hl-' + k);
+            seg.className = 'hl-seg' + (k === code ? (' lit-' + k) : '');
+          });
+        });
+      });
+
+      // ==================== SLIDE 5: 双视图切换 ====================
+      const archBtns = document.querySelectorAll('[data-arch-view]');
+      archBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.getAttribute('data-arch-view');
+          archBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          document.getElementById('arch-boss').classList.toggle('active', target === 'boss');
+          document.getElementById('arch-geek').classList.toggle('active', target === 'geek');
+        });
+      });
+
+      // ==================== SLIDE 6: 4 维度诊断切换 ====================
+      const diagBtns = document.querySelectorAll('[data-diag]');
+      diagBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const id = btn.getAttribute('data-diag');
+          diagBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          document.querySelectorAll('.diag-panel').forEach(function (p) {
+            p.classList.remove('active');
+          });
+          document.getElementById('diag-' + id).classList.add('active');
+        });
+      });
+
+      // ==================== SLIDE 7: 3D 线框视角控制 ====================
+      const cube3d = document.getElementById('cube3d');
+      const angleBtns = document.querySelectorAll('[data-angle]');
+      angleBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const mode = btn.getAttribute('data-angle');
+          angleBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+
+          if (mode === 'auto') {
+            cube3d.style.transform = '';
+            cube3d.classList.add('spinning');
+          } else {
+            cube3d.classList.remove('spinning');
+            if (mode === 'front') cube3d.style.transform = 'rotateX(0deg) rotateY(0deg)';
+            if (mode === 'iso') cube3d.style.transform = 'rotateX(-24deg) rotateY(-38deg)';
+            if (mode === 'top') cube3d.style.transform = 'rotateX(-88deg) rotateY(0deg)';
+          }
+        });
+      });
+
+      // ==================== SLIDE 8: 跨模型复核模拟终端 ====================
+      const runAuditBtn = document.getElementById('runAuditBtn');
+      const auditLog = document.getElementById('auditLog');
+      let auditTimers = [];
+
+      runAuditBtn.addEventListener('click', function () {
+        auditTimers.forEach(clearTimeout);
+        auditTimers = [];
+        auditLog.innerHTML = '<div style="color:#94A3B8;">[INIT] 启动独立复核 Agent (Gemini / Jev)，正在校验 Listing 与产品规格表...</div>';
+
+        const steps = [
+          { t: 400,  html: '<div style="color:#34D399;">[PASS] 核心大词自然埋入检查通过，Top-15 覆盖率 100%</div>' },
+          { t: 850,  html: '<div style="color:#34D399;">[PASS] CDQ 必填属性完整性 98/100，语义标签清晰</div>' },
+          { t: 1300, html: '<div style="color:#FBBF24;">[WARN→FIX] 拦截潜在敏感词/夸大宣称，已自动替换为合规表达</div>' },
+          { t: 1750, html: '<div style="color:#34D399;">[PASS] 尺寸与包装参数逐字核对一致（零幻觉）</div>' },
+          { t: 2150, html: '<div style="color:#38BDF8; font-weight:700;">[READY] 跨模型复核全部通过，交付人工终审 ✓</div>' }
+        ];
+
+        steps.forEach(function (s) {
+          const timer = setTimeout(function () {
+            auditLog.insertAdjacentHTML('beforeend', s.html);
+          }, s.t);
+          auditTimers.push(timer);
+        });
+      });
+
+      // ==================== SLIDE 9: 广告双齿轮切换 ====================
+      const gearBtns = document.querySelectorAll('[data-gear]');
+      const gearDetail = document.getElementById('gearDetail');
+
+      function selectGear(type) {
+        gearBtns.forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-gear') === type);
+        });
+        if (type === 'small') {
+          gearDetail.innerHTML = '<strong style="color:var(--orange);">每日自动化巡查（快循环）：</strong><br/>MCP 自动拉数 ➔ DeepSeek 算账洗数 ➔ Jev 毫秒级异常预警止血（高花费 0 转化 / 预算异常消耗），持续更新数据底座。';
+        } else {
+          gearDetail.innerHTML = '<strong style="color:var(--indigo);">14 天归因窗口（慢进化）：</strong><br/>尊重亚马逊归因周期 ➔ 每 14 天全局效果归因 ➔ 迭代该 ASIN 专属算法权重与词根结构，驱动下一轮增长飞轮。';
+        }
+      }
+
+      gearBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectGear(btn.getAttribute('data-gear'));
+        });
+      });
+      document.getElementById('gearSmallSvg').addEventListener('click', function () { selectGear('small'); });
+      document.getElementById('gearLargeSvg').addEventListener('click', function () { selectGear('large'); });
+
+      // ==================== SLIDE 10 (NEW): SABC 矩阵 & 归因通道演示 ====================
+      const sabcBtns = document.querySelectorAll('[data-sabc]');
+      const sabcDetail = document.getElementById('sabcDetail');
+      const sabcData = {
+        S: {
+          bg: 'var(--orange-bg)',
+          border: 'var(--orange-border)',
+          color: 'var(--orange)',
+          title: 'S 级 · 核心爆款（利润与份额双引擎）',
+          kpi: '毛利润 ÷ 广告花费 ≥ 2.5（允许适度让利抢占头部自然位）',
+          budget: '预算不设死上限，核心大词与精准坑位全力卡位',
+          ai: '独立算法模型每日深度巡查 + 人工高频复核'
+        },
+        A: {
+          bg: 'var(--indigo-bg)',
+          border: 'var(--indigo-border)',
+          color: 'var(--indigo)',
+          title: 'A 级 · 潜力增长（重点孵化梯队）',
+          kpi: '毛利润 ÷ 广告花费 ≥ 1.8（兼顾排名爬升与盈亏平衡）',
+          budget: '阶梯式放量，14 天窗口验证正向通道后加码',
+          ai: 'Agent 自动扩词 + 14 天归因权重迭代'
+        },
+        B: {
+          bg: 'var(--emerald-bg)',
+          border: 'var(--emerald-border)',
+          color: 'var(--emerald)',
+          title: 'B 级 · 稳态利润（现金牛梯队）',
+          kpi: '净利润 ÷ 广告花费 ≥ 2.0（严格守住净利润红线）',
+          budget: '严格控预算，只保留高转化长尾词与精准防卫位',
+          ai: 'DeepSeek + Jev 低成本全自动巡检，异常即止血'
+        },
+        C: {
+          bg: 'var(--bg-subtle)',
+          border: 'var(--border-strong)',
+          color: 'var(--ink-secondary)',
+          title: 'C 级 · 清仓 / 淘汰（止损回血梯队）',
+          kpi: '以现金回流与清库存周转为唯一目标',
+          budget: '关闭无效大词，仅保留极低竞价捡漏或站外清货',
+          ai: '规则化自动压价与关停，不消耗核心运营精力'
+        }
+      };
+
+      sabcBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const level = btn.getAttribute('data-sabc');
+          const d = sabcData[level];
+          sabcBtns.forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          sabcDetail.style.background = d.bg;
+          sabcDetail.style.borderColor = d.border;
+          sabcDetail.innerHTML =
+            '<div style="font-weight:800; color:' + d.color + '; margin-bottom:4px;">' + d.title + '</div>' +
+            '<div><strong>核心考核：</strong>' + d.kpi + '</div>' +
+            '<div><strong>预算策略：</strong>' + d.budget + '</div>' +
+            '<div><strong>AI 托管等级：</strong>' + d.ai + '</div>';
+        });
+      });
+
+      let isChannelOptimized = false;
+      const optimizeChannelBtn = document.getElementById('optimizeChannelBtn');
+      const posBar = document.getElementById('posBar');
+      const negBar = document.getElementById('negBar');
+      const posPct = document.getElementById('posPct');
+      const negPct = document.getElementById('negPct');
+      const roiValue = document.getElementById('roiValue');
+      const roiStatusText = document.getElementById('roiStatusText');
+
+      optimizeChannelBtn.addEventListener('click', function () {
+        isChannelOptimized = !isChannelOptimized;
+        if (isChannelOptimized) {
+          posBar.style.width = '86%';
+          negBar.style.width = '14%';
+          posPct.textContent = '预算占比 86% (+44%)';
+          negPct.textContent = '预算占比 14% (-44%)';
+          roiValue.textContent = '2.40';
+          roiValue.style.color = '#34D399';
+          roiStatusText.textContent = '优化后：正向通道全力放大，反向出血通道精准截断 ✓';
+          optimizeChannelBtn.textContent = '↺ 重置归因状态（对比演示）';
+          optimizeChannelBtn.style.background = '#0F172A';
+        } else {
+          posBar.style.width = '42%';
+          negBar.style.width = '58%';
+          posPct.textContent = '预算占比 42%';
+          negPct.textContent = '预算占比 58%';
+          roiValue.textContent = '0.85';
+          roiValue.style.color = '#FBBF24';
+          roiStatusText.textContent = '优化前：大量预算被反向通道吞噬，增收不增利';
+          optimizeChannelBtn.textContent = '▶ 执行归因优化：放大正向 / 缩减反向';
+          optimizeChannelBtn.style.background = 'var(--orange)';
+        }
+      });
+
+      // ==================== SLIDE 11: 一键复制话术 ====================
+      const copyPromptBtn = document.getElementById('copyPromptBtn');
+      const promptText = document.getElementById('promptText');
+
+      copyPromptBtn.addEventListener('click', function () {
+        const text = promptText.textContent.trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast('✓ 前置共创话术已复制到剪贴板');
+          }).catch(function () {
+            fallbackCopy(text);
+          });
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('✓ 前置共创话术已复制到剪贴板');
+        } catch (err) {
+          showToast('请手动选中话术复制');
+        }
+        document.body.removeChild(ta);
+      }
+    });
+  </script>
+</body>
+</html>
