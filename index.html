@@ -134,6 +134,19 @@
       gap: 10px;
     }
 
+    .scale-indicator {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      padding: 4px 10px;
+      border-radius: 8px;
+      min-width: 62px;
+      text-align: center;
+    }
+
     .page-indicator {
       font-family: var(--font-mono);
       font-size: 13px;
@@ -197,7 +210,7 @@
     }
 
     /* ==========================================================================
-       3. 主舞台与幻灯片容器
+       3. 主舞台与自适应缩放容器
        ========================================================================== */
     .deck {
       position: fixed;
@@ -206,15 +219,15 @@
       left: 0;
       right: 0;
       z-index: 10;
+      overflow: hidden;
     }
 
     .slide {
       display: none;
       width: 100%;
       height: 100%;
-      overflow-y: auto;
-      padding: 20px 36px 28px 36px;
-      flex-direction: column;
+      overflow: hidden;
+      align-items: center;
       justify-content: center;
     }
 
@@ -224,17 +237,19 @@
     }
 
     @keyframes slideFadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .container {
-      width: 100%;
-      max-width: 1340px;
-      margin: auto;
+      width: 1280px;
+      flex-shrink: 0;
       display: flex;
       flex-direction: column;
       gap: 16px;
+      transform-origin: center center;
+      transition: transform 0.16s ease-out;
+      will-change: transform;
     }
 
     /* 通用组件 */
@@ -259,7 +274,7 @@
     }
 
     .h2-title {
-      font-size: clamp(22px, 2.3vw, 34px);
+      font-size: 32px;
       font-weight: 800;
       letter-spacing: -0.025em;
       color: var(--ink-primary);
@@ -267,7 +282,7 @@
     }
 
     .h2-sub {
-      font-size: clamp(13.5px, 1.1vw, 16px);
+      font-size: 15.5px;
       color: var(--ink-secondary);
       margin-top: 4px;
     }
@@ -366,7 +381,7 @@
     }
 
     .hero-h1 {
-      font-size: clamp(32px, 3.6vw, 52px);
+      font-size: 50px;
       font-weight: 900;
       line-height: 1.15;
       letter-spacing: -0.03em;
@@ -1096,10 +1111,22 @@
       transform: translateX(-50%) translateY(0);
     }
 
+    /* 移动端与窄屏自动切换为纵向滚动 */
     @media (max-width: 980px) {
-      .slide { padding: 14px 16px 24px 16px; justify-content: flex-start; }
+      .slide {
+        overflow-y: auto;
+        padding: 14px 16px 24px 16px;
+        align-items: flex-start;
+        justify-content: flex-start;
+      }
+      .container {
+        width: 100% !important;
+        transform: none !important;
+      }
+      .hero-h1 { font-size: 32px; }
+      .h2-title { font-size: 22px; }
       .hero-grid, .two-col, .three-col, .four-col, .ai-struct-grid, .overview-grid { grid-template-columns: 1fr; }
-      .progress-segments { display: none; }
+      .progress-segments, .scale-indicator { display: none; }
       .prompt-box { flex-direction: column; align-items: stretch; }
     }
   </style>
@@ -1118,6 +1145,7 @@
       <span>ZACK · AI 赋能亚马逊运营实战</span>
     </div>
     <div class="top-right">
+      <div class="scale-indicator" id="scaleIndicator" title="当前画布自适应缩放比例">100%</div>
       <div class="page-indicator" id="pageIndicator">01 / 12</div>
       <button class="btn-outline" id="overviewBtn">⊞ 网格总览 (G)</button>
       <button class="btn-outline" id="fsBtn">⛶ 全屏 (F)</button>
@@ -2027,14 +2055,16 @@
     </div>
   </div>
 
-  <!-- 统一、模块化、零语法错误的单个 Script -->
+  <!-- 统一、模块化、含内置自适应缩放引擎的 Script -->
   <script>
     document.addEventListener('DOMContentLoaded', function () {
+      const deckEl = document.getElementById('deck');
       const slides = Array.from(document.querySelectorAll('.slide'));
       const total = slides.length;
       let currentIndex = 0;
 
       const pageIndicator = document.getElementById('pageIndicator');
+      const scaleIndicator = document.getElementById('scaleIndicator');
       const progressSegments = document.getElementById('progressSegments');
       const quickIndex = document.getElementById('quickIndex');
       const overviewModal = document.getElementById('overviewModal');
@@ -2050,6 +2080,45 @@
           toastEl.classList.remove('show');
         }, 2200);
       }
+
+      // ==================== 内置自适应缩放引擎 ====================
+      function fitCurrentSlide() {
+        const activeSlide = slides[currentIndex];
+        if (!activeSlide) return;
+        const container = activeSlide.querySelector('.container');
+        if (!container) return;
+
+        // 移动端/窄屏切换为原生纵向滚动，不做 transform 缩放
+        if (window.innerWidth <= 980) {
+          container.style.transform = 'none';
+          if (scaleIndicator) scaleIndicator.textContent = 'AUTO';
+          return;
+        }
+
+        const padX = 56;
+        const padY = 36;
+        const availW = Math.max(320, deckEl.clientWidth - padX);
+        const availH = Math.max(240, deckEl.clientHeight - padY);
+
+        // offsetWidth / offsetHeight 返回未受 transform 影响的原始布局尺寸
+        const baseW = container.offsetWidth || 1280;
+        const baseH = container.offsetHeight || 720;
+
+        const scaleX = availW / baseW;
+        const scaleY = availH / baseH;
+        // 限制最大放大倍数为 1.35，最小为 0.45，保证 4K 大屏清晰、小笔记本不裁切
+        const scale = Math.max(0.45, Math.min(scaleX, scaleY, 1.35));
+
+        container.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        if (scaleIndicator) {
+          scaleIndicator.textContent = Math.round(scale * 100) + '%';
+        }
+      }
+
+      window.addEventListener('resize', fitCurrentSlide);
+      document.addEventListener('fullscreenchange', function () {
+        setTimeout(fitCurrentSlide, 60);
+      });
 
       // 动态生成进度条分段、封面索引、总览卡片
       const segButtons = [];
@@ -2086,7 +2155,10 @@
       function goToSlide(idx) {
         if (idx < 0) idx = 0;
         if (idx >= total) idx = total - 1;
-        if (idx === currentIndex && slides[currentIndex].classList.contains('active')) return;
+        if (idx === currentIndex && slides[currentIndex].classList.contains('active')) {
+          fitCurrentSlide();
+          return;
+        }
 
         slides[currentIndex].classList.remove('active');
         thumbButtons[currentIndex].classList.remove('current');
@@ -2103,6 +2175,8 @@
           if (i === currentIndex) btn.classList.add('active');
           else if (i < currentIndex) btn.classList.add('passed');
         });
+
+        requestAnimationFrame(fitCurrentSlide);
       }
 
       // 基础翻页按钮
@@ -2199,6 +2273,7 @@
           toggleNoiseBtn.textContent = '✨ 开启 AI 降噪提纯';
           toggleNoiseBtn.style.background = 'var(--orange)';
         }
+        requestAnimationFrame(fitCurrentSlide);
       });
 
       // ==================== SLIDE 3: 转化率利润乘数模拟器 ====================
@@ -2319,6 +2394,7 @@
           btn.classList.add('active');
           document.getElementById('arch-boss').classList.toggle('active', target === 'boss');
           document.getElementById('arch-geek').classList.toggle('active', target === 'geek');
+          requestAnimationFrame(fitCurrentSlide);
         });
       });
 
@@ -2378,6 +2454,7 @@
         steps.forEach(function (s) {
           const timer = setTimeout(function () {
             auditLog.insertAdjacentHTML('beforeend', s.html);
+            fitCurrentSlide();
           }, s.t);
           auditTimers.push(timer);
         });
@@ -2530,6 +2607,9 @@
         }
         document.body.removeChild(ta);
       }
+
+      // 首屏初始化自适应缩放
+      requestAnimationFrame(fitCurrentSlide);
     });
   </script>
 </body>
